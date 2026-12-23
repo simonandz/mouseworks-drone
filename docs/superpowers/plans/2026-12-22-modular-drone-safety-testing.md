@@ -2,34 +2,35 @@
 
 **Spec:** [../specs/2026-12-22-modular-drone-design.md](../specs/2026-12-22-modular-drone-design.md)
 
-This is not legal advice. Confirm the current rules on the FAA site before the first flight.
+This is not legal advice. Confirm the current rules on the FAA site before the first flight. A home-built flight controller has no proven track record, so this ladder is stricter than it would be with an off-the-shelf one.
 
 ## Legal (US, recreational), before the first outdoor flight
 - [ ] **TRUST certificate:** every person who will fly passes the free FAA TRUST test and carries proof.
-- [ ] **Registration:** the drone will be over 250 g, so register it on FAADroneZone (recreational) and put the registration number on the outside of the drone.
-- [ ] **Remote ID:** either fit an FAA-listed Remote ID broadcast module, or fly only at an FAA-Recognized Identification Area (FRIA, often a model-aircraft club field).
-- [ ] **Where/how:** check the B4UFLY app for airspace; get LAANC approval for controlled airspace; stay ≤400 ft (our fence caps at 30 m); keep the drone in sight; don't fly over people or moving vehicles.
+- [ ] **Registration:** the drone is over 250 g, so register it on FAADroneZone (recreational, done online, no purchase involved) and put the number on the outside.
+- [ ] **Remote ID:** a broadcast module probably isn't sold in Bergen stores, so **fly only at an FAA-Recognized Identification Area (FRIA)**, e.g. an AMA club field, unless a store turns one up.
+- [ ] **Where/how:** check B4UFLY for airspace (Bergen County is close to Teterboro and Newark airspace, so a FRIA solves this too); keep it in sight; never over people or roads.
 
 ## Battery safety
-- Charge on a non-flammable surface, in a LiPo bag, never unattended.
-- Store at ~3.8 V/cell (charger "storage" mode). Retire any puffed, dented, or hot battery.
-- Land at 3.5 V/cell under load (that's `BATT_LOW_VOLT 14.0` on 4S).
+- Charge in a LiPo bag on a non-flammable surface, never unattended. Store at ~3.8 V/cell. Retire puffed, dented, or hot packs.
+- Land at 3.5 V/cell (10.5 V on 3S). v1 firmware has no low-battery failsafe, so **time your flights** (set the FS-i6 timer to the T4 result minus 1 minute).
 
-## Crew roles (every flight session)
-- **Pilot:** holds the transmitter, thumb near the **ch7 emergency stop**. Only the pilot arms.
-- **Spotter:** watches the drone and the area and calls "people", "car", "land".
-- **Ground station** (optional): reads voltage, GPS, and mode out loud.
+## v1 flight limits
+≤5 m altitude, ≤40 m away, over grass, no wind above light breeze. Radio loss = motors off, so altitude is the safety margin.
+
+## Crew roles
+- **Pilot:** thumb on the **ARM switch (SwA)**, which is also the emergency stop. Only the pilot arms.
+- **Spotter:** watches the area, calls "people", "car", "land", and calls out the timer.
 
 ## Pre-flight checklist (print it)
-Props tight & right direction · battery strapped · modules ≤4 screws each tight · no loose wires near props · GPS 3D fix, ≥10 sats · compass healthy (no Mission Planner errors) · fence enabled · area clear · ch7 stop tested on the ground.
+Props tight, pushers on the right motors · battery strapped at the marked position · module screws tight · no wires near props · FC tray arrow pointing forward · ARM off before plugging in · ARM on/off cutoff tested on the ground · timer set · area clear.
 
-## Test ladder (do in order; don't skip a failed step)
+## Test ladder (in order; a failed step blocks the next)
 
-- [ ] **T1 — Bench, props off.** Electrical E5 passed; arming works; ch7 stop cuts motors instantly.
-- [ ] **T2 — Failsafes, props off.** (a) Transmitter off → mode becomes RTL (or Land without GPS). (b) Temporarily set `BATT_LOW_VOLT` above the current voltage → RTL triggers; restore 14.0. (c) Fence enabled in the Mission Planner messages. **Pass:** all three.
-- [ ] **T3 — First hover.** Open field, no wind, Stabilize, 1 m up, 30 s, three times. **Pass:** no oscillation; holding position needs only small stick input. Download the log: **VIBE X/Y/Z < 30 m/s²** and no clipping. If vibration is high, check the flight controller grommets and prop balance before going further.
-- [ ] **T4 — AutoTune.** In AltHold on a calm day, run ArduPilot AutoTune (assign it to a switch). **Pass:** completes; land in AutoTune mode to save.
-- [ ] **T5 — GPS modes.** Loiter holds within 2 m for 30 s. RTL from 30 m away returns and lands within 3 m of home.
-- [ ] **T6 — Fence.** Fly slowly toward the 60 m edge. **Pass:** RTL triggers at the fence. **Gate: 3 clean flights + T2 + T6 = core done.**
-- [ ] **T7 — Every new module, every time.** (1) Multimeter-check its SIG pins ≤3.4 V. (2) Weigh it; total modules ≤350 g. (3) Balance check (mechanical M6). (4) 60 s hover: hover throttle <60% (`MOT_THST_HOVER` < 0.6 after a flight). (5) Function test. (6) With the Pi hub: GPS satellite count with hub on vs off drops ≤2. (7) Write the results on the module card. At max payload, also time a flight to 3.5 V/cell. **Pass:** ≥4 minutes on a 2200 mAh pack. (8) Compute modules: confirm its heartbeat shows the right component ID (191 on U1, 192 on U2) and that only one module is configured as controller.
-- [ ] **T8 — Autonomy.** Only after the programming plan's P7 SITL test passes. Marker taped to a person's back, follow at 3 m, open field. Pilot holds the ch6 Guided switch and flips it off if anything looks wrong. **Pass:** follows at ≤2 m/s; flipping out of Guided gives the pilot control within 1 s; covering the marker stops the drone.
+- [ ] **T1 — Bench, props off (most important test with a DIY FC).**
+  (a) Arm at ~20% throttle, **tilt the drone right by hand**: the **right-side motors must speed up** (pushing back level). Tilt nose-down: front motors speed up. Yaw it clockwise by hand: the motors that resist clockwise rotation speed up. **Any wrong response = IMU orientation or motor order wrong. Do not put props on.**
+  (b) ARM off → motors stop instantly. (c) Transmitter off → disarmed within 0.5 s. (d) Arm attempt with throttle up → refuses.
+- [ ] **T2 — Tethered hover.** Tie each landing leg to a ground stake or a heavy weight with string (~30 cm slack). Lift off gently into the tethers. **Pass:** no oscillation or wobble; if it oscillates, lower the P gains in madflight and repeat. Tune until it holds level smoothly.
+- [ ] **T3 — First free hover.** 1 m up, 30 s, three times, in ANGLE. **Pass:** stable, small corrections only.
+- [ ] **T4 — Flight time.** Hover until 3.5 V/cell (no payload). Record minutes; set the FS-i6 timer 1 minute below it. **Gate: T1–T4 pass = core done.**
+- [ ] **T5 — Every new module.** (1) SIG pins ≤3.4 V. (2) Weigh: modules total ≤500 g. (3) Balance check (mechanical M6). (4) Tethered hover, then 60 s free hover: no new wobble; throttle at hover ≤60% stick. (5) Function test. (6) Flight time with max payload to 3.5 V/cell, update timer. (7) Compute modules: heartbeat on the right component ID (191 U1 / 192 U2); only one module has `moves=True`. (8) Write results on the module card.
+- [ ] **T6 — ASSIST / marker follow.** Only after programming P7 passes. (a) Bench, props off: P7 step 4. (b) Tethered: ASSIST on, marker in front, confirm it leans toward/away correctly. (c) Free flight at 2 m, marker on a person's back 3 m ahead, walking slowly. Pilot holds throttle and keeps a thumb on SwD. **Pass:** follows without oscillating (tune `kp`/`kd`); flipping ASSIST off or moving a stick >30% gives instant pilot control; covering the marker → drone stops being steered.

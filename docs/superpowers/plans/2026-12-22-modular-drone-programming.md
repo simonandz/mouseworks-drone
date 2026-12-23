@@ -2,190 +2,141 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** ArduPilot baseline params, a SITL test setup, and a small Python "hub" on the Raspberry Pi that runs plug-in modules (camera recording, ArUco marker follow) and can only command motion while the pilot has selected Guided.
+**Goal:** Flight-controller firmware for the home-built ESP32-S3 board (madflight + our safety guard + MAVLink companion link), and a Python hub for compute modules that steers the drone in ASSIST mode.
 
-**Architecture:** ArduPilot flies. `mavlink-router` on the Pi fans MAVLink to the hub (UDP 14551) and the laptop ground station (UDP 14550). The hub loads modules from `hub.toml` and ticks them at 20 Hz. At most one module may move the drone. Its velocity is clamped, and it is sent only in GUIDED + armed. ArduPilot's `GUID_TIMEOUT` stops the drone if the hub dies.
+**Architecture:** madflight does sensor fusion, PID, and motor output. We insert `guard()` between the receiver and the PID setpoint: it decides armed state and whether pilot or controller-module sticks are used. `companion` parses MAVLink on U1/U2, forwards frames between them, accepts `MANUAL_CONTROL` only from component 191 on U1, and sends the FC heartbeat. The hub (Python, on Pi/Jetson) ticks modules at 20 Hz and sends `MANUAL_CONTROL` only while the FC reports armed + ASSIST.
 
-**Tech Stack:** ArduCopter (latest stable), ArduPilot SITL (in WSL2 Ubuntu on Windows), Python 3.11, pymavlink, opencv-python ≥4.7, numpy, pytest, mavlink-router, Raspberry Pi OS Lite 64-bit, picamera2.
+**Tech Stack:** PlatformIO, Arduino-ESP32, madflight, MAVLink C headers (`mavlink/c_library_v2`, common dialect), Unity (PlatformIO `native` env); Python 3.11, pymavlink, opencv-python ≥4.7, numpy, pytest, picamera2.
 
 **Spec:** [../specs/2026-12-22-modular-drone-design.md](../specs/2026-12-22-modular-drone-design.md)
 
 ## Global Constraints
-- Speed clamps: horizontal 2.0 m/s, vertical 1.0 m/s, yaw rate 1.0 rad/s.
-- Hub **never** sets flight mode or arms. It sends velocity only when mode is `GUIDED` and the drone is armed.
-- `GUID_TIMEOUT=1` (seconds).
-- Geofence: radius 60 m, max altitude 30 m, action RTL.
-- Python 3.11 (Pi OS Bookworm default); config uses stdlib `tomllib`, no YAML.
-- Run unit tests with `pytest -q` from repo root; SITL tests with `pytest -q -m sitl` (skipped unless `SITL=1`).
+- Pilot full-stick limits *(call; must match madflight config)*: `MAX_ANGLE_DEG = 35`, `MAX_YAW_DPS = 160`.
+- Module limits: `MODULE_MAX_ANGLE_DEG = 15`, `MODULE_MAX_YAW_DPS = 90`, so module scale is roll/pitch 15/35, yaw 90/160.
+- Module input timeout: `MODULE_TIMEOUT_MS = 300`. Pilot override threshold: `OVERRIDE = 0.30` on any of roll/pitch/yaw.
+- Radio-loss: no PPM frame for `RC_TIMEOUT_MS = 500` → `rc_ok = false` → disarm.
+- Arming needs throttle < 0.05 at the moment the ARM switch turns on.
+- Stick conventions everywhere: roll/pitch/yaw in −1..1 (positive = right, forward, clockwise); throttle 0..1.
+- MAVLink IDs: system 1; FC component 1; U1 = 191; U2 = 192. FC `custom_mode`: 0 = ANGLE, 1 = ASSIST.
+- Channels: ch5 ARM (SwA), ch6 ASSIST (SwD); switch "on" = >1700 µs.
+- Tests: `pio test -e native` in `fc/`; `pytest -q` at repo root.
 
 ## Review Focus
-1. **A moving module throws an exception.** Expected: the hub sends zero velocity and keeps running. Test in P4.
-2. **Marker lost mid-follow.** Expected: zero velocity on the next tick, not a 1 s coast. Test in P4 (mover returns `None`).
-3. **Two moving modules enabled at once.** Expected: hub refuses to start. Test in P4.
-4. **No laptop/ground station connected.** Expected: the hub still works. P7 runs with no GCS attached.
-5. **Pilot flips out of Guided mid-command.** Expected: the hub stops sending immediately. Test in P4 (mode change between ticks).
+1. **Controller module freezes mid-ASSIST.** Expected: pilot sticks within 300 ms. P2 `test_stale_module_falls_back`.
+2. **Garbage from a module (NaN, ±5000).** Expected: clamped or zeroed, never amplified. P2 + P5 tests.
+3. **U2 module sends `MANUAL_CONTROL`.** Expected: ignored, but still forwarded to U1. P3 `test_accept_control_only_u1_191`.
+4. **Hub mistakes another module's heartbeat for the FC's.** Expected: hub reads armed/mode only from component 1. P7 fake-FC test sends a decoy heartbeat.
+5. **ARM switch left on when battery plugged in with throttle up.** Expected: stays disarmed until throttle low + switch cycle. P2 `test_arm_requires_low_throttle`.
 
 ---
 
-### Task P1: ArduPilot baseline params
+### Task P1: madflight bring-up on the FC board
 
-**Files:**
-- Create: `firmware/core.param` (board-independent)
-- Create: `firmware/board.param` (after electrical E4: serial ports for this board)
+**Files:** Create `fc/platformio.ini` (envs `esp32s3` and `native`), `fc/src/main.cpp` (from madflight's quadcopter example), `fc/src/config.h` (our pins/settings).
 
-- [ ] **Step 1: Write `firmware/core.param`** with exactly these values:
+- [ ] **Step 1:** Start from madflight's quadcopter example for ESP32-S3. Set: IMU type + bus + pins (from `docs/wiring-table.md`), receiver = PPM on the chosen pin, 4 motor outputs, motor PWM 400 Hz (use 50 Hz only if the ESCs don't arm at 400), quad X layout, IMU orientation matching the FC tray arrow, max angle 35°, max yaw rate 160°/s.
+- [ ] **Step 2: Verify (props off, USB):** serial console shows attitude ~0/0 at rest; tilting the frame right gives positive roll and nose-down gives positive pitch (forward); RC channels 1–6 read 1000–2000.
+- [ ] **Step 3: Verify motors (props off, battery):** madflight's motor test spins M1–M4 in the documented order. Hand over to electrical E4 for direction fixes.
+- [ ] **Step 4:** `git init` if needed; commit `fc/`.
 
-```
-FRAME_CLASS 1
-FRAME_TYPE 1
-MOT_PWM_TYPE 6
-BATT_MONITOR 4
-BATT_LOW_VOLT 14.0
-BATT_CRT_VOLT 13.2
-BATT_FS_LOW_ACT 2
-BATT_FS_CRT_ACT 1
-FS_THR_ENABLE 1
-FS_THR_VALUE 1025
-FENCE_ENABLE 1
-FENCE_TYPE 3
-FENCE_RADIUS 60
-FENCE_ALT_MAX 30
-FENCE_ACTION 1
-GUID_TIMEOUT 1
-FLTMODE_CH 5
-FLTMODE1 0
-FLTMODE4 2
-FLTMODE6 5
-RC6_OPTION 55
-RC7_OPTION 31
-RC8_OPTION 4
-```
-(FS-i6 on 10-ch firmware: ch5 SwC 3-pos = Stabilize/AltHold/Loiter; ch6 SwA = Guided (pilot authorizes the controller module); ch7 SwD = motor emergency stop; ch8 SwB = RTL. Battery volts are 4S: 3.5 / 3.3 V per cell. `FS_THR_VALUE 1025` pairs with the receiver failsafe set in electrical E1.)
+### Task P2: Safety guard (pure logic, test-first)
 
-- [ ] **Step 2: Write `firmware/board.param`** from `docs/wiring-table.md`: receiver (iBUS) UART `SERIALn_PROTOCOL 23`; GPS UART `SERIALn_PROTOCOL 5`; U1 `SERIALn_PROTOCOL 2` + `SERIALn_BAUD 921`; U2 `SERIALn_PROTOCOL 2` + `SERIALn_BAUD 115`.
-- [ ] **Step 3: Verify** in P2: SITL boots with `core.param` and `param show GUID_TIMEOUT` prints 1.
-
-### Task P2: SITL setup
-
-**Files:** Create `sim/README.md`, `sim/run_sitl.sh`
-
-- [ ] **Step 1:** In `sim/README.md` document: install WSL2 Ubuntu, clone `ardupilot` (with submodules), run `Tools/environment_install/install-prereqs-ubuntu.sh -y`.
-- [ ] **Step 2:** `sim/run_sitl.sh` runs `sim_vehicle.py -v ArduCopter --add-param-file=firmware/core.param --out=udp:127.0.0.1:14551` from the ardupilot checkout (path via `$ARDUPILOT_DIR`).
-- [ ] **Step 3: Verify:** in MAVProxy, `mode guided`, `arm throttle`, `takeoff 5`. Expected: altitude reaches ~5 m in the console. Flying out past 60 m triggers fence RTL.
-- [ ] **Step 4:** `git init` (if not done), commit `firmware/` and `sim/`.
-
-### Task P3: Velocity type, clamp, MAVLink link
-
-**Files:**
-- Create: `hub/__init__.py`, `hub/link.py`, `hub/safety.py`, `requirements.txt` (`pymavlink`, `opencv-python>=4.7`, `numpy`, `pytest`)
-- Test: `tests/test_safety.py`
+**Files:** Create `fc/src/guard.h`, `fc/src/guard.cpp`. Test: `fc/test/test_guard/test_main.cpp`.
 
 **Interfaces:**
 - Produces:
-  - `hub.link.Velocity` frozen dataclass `(vx: float, vy: float, vz: float, yaw_rate: float)`, body frame, m/s and rad/s, vz positive = **down** (NED).
-  - `hub.link.Link(url: str, component_id: int = 191)`: `.poll() -> None`, `.mode() -> str`, `.armed() -> bool`, `.send_velocity(v: Velocity) -> None`, `.send_heartbeat() -> None`, `.named_values() -> dict[str, float]` (latest `NAMED_VALUE_FLOAT` per name from other modules, protocol rule 5)
-  - `hub.safety.clamp(v: Velocity, max_xy=2.0, max_z=1.0, max_yaw=1.0) -> Velocity`
-
-- [ ] **Step 1: Write failing tests** in `tests/test_safety.py`:
-
-```python
-from hub.link import Velocity
-from hub.safety import clamp
-
-def test_clamp_scales_horizontal_keeping_direction():
-    assert clamp(Velocity(3, 4, 0, 0)) == Velocity(1.2, 1.6, 0, 0)
-
-def test_clamp_vertical_both_directions():
-    assert clamp(Velocity(0, 0, 2, 0)).vz == 1.0
-    assert clamp(Velocity(0, 0, -2, 0)).vz == -1.0
-
-def test_clamp_yaw():
-    assert clamp(Velocity(0, 0, 0, -3)).yaw_rate == -1.0
-
-def test_clamp_nan_becomes_stop():
-    assert clamp(Velocity(float("nan"), 0, 0, 0)) == Velocity(0, 0, 0, 0)
-
-def test_clamp_passes_small_values():
-    assert clamp(Velocity(0.5, -0.5, 0.2, 0.1)) == Velocity(0.5, -0.5, 0.2, 0.1)
+```cpp
+struct Sticks { float roll, pitch, yaw, throttle; };
+struct GuardIn {
+  Sticks pilot; bool rc_ok; bool arm_sw; bool assist_sw;
+  Sticks module; uint32_t module_age_ms; bool prev_armed;
+};
+struct GuardOut { Sticks sp; bool armed; uint8_t mode; };  // mode 0 ANGLE, 1 ASSIST
+GuardOut guard(const GuardIn& in);
 ```
-(Compare floats with `pytest.approx` where needed.)
 
-- [ ] **Step 2:** `pytest tests/test_safety.py -q`. Expected: FAIL (import error).
-- [ ] **Step 3: Implement** `clamp` (any NaN/inf in any field → all zeros) and `Link`. `Link` wraps `mavutil.mavlink_connection(url, source_system=1, source_component=component_id)`, `wait_heartbeat()` in `__init__`; `poll` drains `recv_match(blocking=False)` and stores `NAMED_VALUE_FLOAT` values; `send_heartbeat` sends type `MAV_TYPE_ONBOARD_CONTROLLER`, autopilot `MAV_AUTOPILOT_INVALID`; `mode` returns `self.master.flightmode`; `armed` returns `self.master.motors_armed()`; `send_velocity` calls `set_position_target_local_ned_send` with frame `MAV_FRAME_BODY_OFFSET_NED` and `type_mask=0x05C7` (velocity + yaw rate). `Link` is covered by the SITL test in P7, not unit tests.
-- [ ] **Step 4:** `pytest tests/test_safety.py -q`. Expected: 5 passed.
-- [ ] **Step 5: Commit** `feat(hub): velocity clamp and MAVLink link`.
+- [ ] **Step 1: Write failing tests:**
+  - `test_rc_lost_disarms`: `rc_ok=false, prev_armed=true, arm_sw=true` → `armed == false`.
+  - `test_arm_switch_off_disarms`: `arm_sw=false, prev_armed=true` → `armed == false`.
+  - `test_arm_requires_low_throttle`: `prev_armed=false, arm_sw=true`, throttle 0.5 → `false`; throttle 0.02 → `true`.
+  - `test_stays_armed_with_throttle_up`: `prev_armed=true, arm_sw=true`, throttle 0.6 → `true`.
+  - `test_angle_passes_pilot`: `assist_sw=false` → `sp` equals pilot, `mode == 0`.
+  - `test_assist_uses_scaled_module`: armed, `assist_sw=true`, age 100, pilot sticks 0 with throttle 0.4, module `(1, -1, 1)` → `sp.roll ≈ 0.4286`, `sp.pitch ≈ -0.4286`, `sp.yaw ≈ 0.5625`, `sp.throttle == 0.4`, `mode == 1`.
+  - `test_stale_module_falls_back`: age 301 → pilot, `mode 0`; age 299 → `mode 1`.
+  - `test_pilot_override`: pilot roll 0.31 in ASSIST → `sp` equals pilot, `mode 0`.
+  - `test_module_garbage`: module roll NaN → `sp.roll == 0`; module roll 5.0 → `sp.roll ≈ 0.4286`.
+  - `test_assist_needs_armed`: disarmed with assist on → `mode 0`.
+- [ ] **Step 2:** `pio test -e native -f test_guard`. Expected: FAIL (no `guard`).
+- [ ] **Step 3:** Implement `guard` with the Global Constraints values (module axes: NaN → 0, clamp to −1..1, then scale).
+- [ ] **Step 4:** run again. Expected: 10 tests pass.
+- [ ] **Step 5:** commit `feat(fc): safety guard`.
 
-### Task P4: Module runner + config loading
+### Task P3: Companion link (MAVLink on U1/U2)
 
-**Files:**
-- Create: `hub/runner.py`, `hub.toml` (example), `tests/fakes.py`
-- Test: `tests/test_runner.py`
+**Files:** Create `fc/src/companion.h`, `fc/src/companion.cpp`. Test: `fc/test/test_companion/test_main.cpp`. Add `mavlink/c_library_v2` to `lib_deps` (common dialect).
 
 **Interfaces:**
-- Consumes: `Velocity`, `Link` methods, `clamp` (P3).
+- Consumes: `Sticks` (P2).
 - Produces:
-  - Module protocol (duck-typed): attributes `name: str`, `moves: bool`; method `step(link) -> Velocity | None`. Each module file exposes `create(cfg: dict) -> Module`.
-  - `hub.runner.load_modules(path: str) -> list` reads `[[module]]` tables (`name` = file in `modules/`, other keys passed as `cfg`); raises `ValueError` if more than one module has `moves=True`.
-  - `hub.runner.tick(link, modules, now: float) -> Velocity | None`: polls link, sends a heartbeat if ≥1 s since the last, steps every module, returns the velocity sent (or `None`).
-  - `hub.runner.main()`: CLI `python -m hub.runner --config hub.toml --url udpin:127.0.0.1:14551`, loops `tick` at 20 Hz.
-- `tests/fakes.py`: `FakeLink(mode="GUIDED", armed=True)` with `.sent: list[Velocity]`, `.heartbeats: int`, `.named_values()` returning a settable dict, settable `.mode_value`, `.armed_value`; `FakeModule(name, moves, outputs)` returning items from `outputs` in order (an `Exception` instance in `outputs` is raised).
+  - `bool accept_control(uint8_t port, uint8_t sysid, uint8_t compid);` true only for `port == 1 && sysid == 1 && compid == 191`.
+  - `Sticks from_manual_control(int16_t x, int16_t y, int16_t r);` pitch = x/1000, roll = y/1000, yaw = r/1000, throttle 0.
+  - `void companion_begin();`, `void companion_poll(uint32_t now_ms);` (parse both UARTs; forward every complete frame to the other port; store accepted `MANUAL_CONTROL`), `Sticks companion_module(); uint32_t companion_module_age_ms(uint32_t now_ms);`, `void companion_heartbeat(bool armed, uint8_t mode);` (sends to both ports).
 
-- [ ] **Step 1: Write failing tests** in `tests/test_runner.py`:
-  - `test_not_guided_sends_nothing`: `FakeLink(mode="LOITER")` + mover returning `Velocity(1,0,0,0)` → `tick` returns `None`, `link.sent == []`.
-  - `test_disarmed_sends_nothing`: `armed=False` → `link.sent == []`.
-  - `test_guided_sends_clamped`: mover returns `Velocity(5,0,0,0)` → `link.sent == [Velocity(2.0,0,0,0)]`.
-  - `test_mover_none_sends_stop`: mover returns `None` → `link.sent == [Velocity(0,0,0,0)]`.
-  - `test_mover_exception_sends_stop_and_continues`: outputs `[RuntimeError(), Velocity(1,0,0,0)]` → two ticks send `[Velocity(0,0,0,0), Velocity(1,0,0,0)]`.
-  - `test_mode_change_between_ticks`: tick in GUIDED (1 sent), set `mode_value="LOITER"`, tick → still 1 sent.
-  - `test_non_mover_stepped_in_any_mode`: non-mover in LOITER gets `step` called once per tick.
-  - `test_heartbeat_once_per_second`: `tick(link, mods, now=t)` for t = 0.0, 0.05, …, 2.0 → `link.heartbeats == 3` (sent at t = 0, 1, 2). (`tick` takes `now: float`; `main` passes `time.monotonic()`.)
-  - `test_two_movers_rejected(tmp_path)`: `hub.toml` with two `marker_follow` entries → `load_modules` raises `ValueError`.
-- [ ] **Step 2:** `pytest tests/test_runner.py -q`. Expected: FAIL.
-- [ ] **Step 3: Implement** `hub/runner.py`. A non-mover's exception is logged and swallowed. Use the `logging` module and log each mode change once.
-- [ ] **Step 4:** `pytest -q`. Expected: all passed.
-- [ ] **Step 5: Commit** `feat(hub): module runner with guided-only motion`.
+- [ ] **Step 1: Failing tests:** `test_accept_control_only_u1_191`: `(1,1,191)` true; `(2,1,192)`, `(1,1,192)`, `(1,2,191)`, `(2,1,191)` false. `test_from_manual_control`: `(1000, -500, 250)` → pitch 1.0, roll −0.5, yaw 0.25.
+- [ ] **Step 2:** run, expect FAIL. **Step 3:** implement (pure functions in the tested file; UART code in `companion.cpp` using one `mavlink_status_t` per port). **Step 4:** run, expect PASS.
+- [ ] **Step 5: Bench verify:** USB-serial adapter on U1 at 921600 with `python -c` + pymavlink prints a `HEARTBEAT` from component 1 every second. A second adapter on U2 (115200) sends `NAMED_VALUE_FLOAT` "test" = 42 from component 192; the U1 script receives it.
+- [ ] **Step 6:** commit `feat(fc): companion MAVLink link`.
 
-### Task P5: camera_record module
+### Task P4: Wire guard + companion into the flight loop
 
-**Files:** Create `modules/__init__.py`, `modules/camera_record.py`, `docs/modules/camera.md` (module card). Test: `tests/test_camera_record.py`
+**Files:** Modify `fc/src/main.cpp`.
+
+- [ ] **Step 1:** Each loop: build `GuardIn` from receiver (`rc_ok` from the PPM timeout), `companion_module()`, `companion_module_age_ms(now)`, last `armed`; call `guard`; feed `sp` to madflight's setpoint; arm/disarm motors from `armed`; call `companion_poll(now)` every loop and `companion_heartbeat(armed, mode)` every 1000 ms.
+- [ ] **Step 2: Bench verify (props off):** ARM on with throttle low → armed; ARM off → motors stop instantly; transmitter off → disarmed within 0.5 s. ASSIST on + the U1 script sending `MANUAL_CONTROL x=1000` at 20 Hz → rear motors speed up (nose-down command); stop the script → back to pilot within 0.3 s; move the roll stick past 30% → pilot takes over.
+- [ ] **Step 3:** commit `feat(fc): guard in flight loop`.
+
+### Task P5: Hub core (Python)
+
+**Files:** Create `hub/__init__.py`, `hub/link.py`, `hub/safety.py`, `hub/runner.py`, `hub.toml`, `requirements.txt`, `tests/fakes.py`. Tests: `tests/test_safety.py`, `tests/test_runner.py`.
 
 **Interfaces:**
-- `CameraRecord(recorder)`: `moves=False`; `recorder` has `.start()` / `.stop()`. `create(cfg)` builds a recorder that runs `rpicam-vid -t 0 --codec h264 -o <cfg["dir"]>/<UTC timestamp>.h264` as a subprocess and terminates it on stop.
+- `hub.link.Sticks` frozen dataclass `(roll: float, pitch: float, yaw: float)`, −1..1.
+- `hub.link.Link(device: str, baud: int = 921600, component_id: int = 191)`: `.poll()`, `.armed() -> bool`, `.assist() -> bool` (both from **component 1** heartbeats only), `.send_sticks(s: Sticks)` → `manual_control_send(1, x=round(pitch*1000), y=round(roll*1000), z=0, r=round(yaw*1000), buttons=0)`, `.send_heartbeat()` (`MAV_TYPE_ONBOARD_CONTROLLER`), `.named_values() -> dict[str, float]`.
+- `hub.safety.clamp(s: Sticks) -> Sticks`: each axis clipped to −1..1; any NaN/inf → `Sticks(0,0,0)`.
+- Module protocol: `name: str`, `moves: bool`, `step(link) -> Sticks | None`; each `modules/<name>.py` has `create(cfg: dict)`.
+- `hub.runner.load_modules(path) -> list` (raises `ValueError` if >1 `moves=True`); `hub.runner.tick(link, modules, now: float) -> Sticks | None`; `hub.runner.main()` (`--config`, `--device`, `--baud`), 20 Hz loop.
+- `tests/fakes.py`: `FakeLink(armed=True, assist=True)` with `.sent`, `.heartbeats`, settable `.armed_value`, `.assist_value`, `.values`; `FakeModule(name, moves, outputs)` (an `Exception` in `outputs` is raised).
 
-- [ ] **Step 1: Failing test** `test_records_while_armed`: `FakeLink` armed sequence `False, True, True, False` over 4 `step` calls → fake recorder calls `["start", "stop"]`.
-- [ ] **Step 2:** run, expect FAIL. **Step 3:** implement. **Step 4:** run, expect PASS.
-- [ ] **Step 5:** module card notes: shares the Pi camera, so it **can't be enabled together with `marker_follow`** in v1. Commit `feat(modules): camera_record`.
+- [ ] **Step 1: Failing tests.** `test_safety.py`: `clamp(Sticks(2,-3,0.5)) == Sticks(1,-1,0.5)`; NaN → `Sticks(0,0,0)`. `test_runner.py`:
+  - `test_no_assist_sends_nothing`, `test_disarmed_sends_nothing` → `link.sent == []`.
+  - `test_assist_sends_clamped`: mover `Sticks(5,0,0)` → `[Sticks(1,0,0)]`.
+  - `test_mover_none_sends_zero`, `test_mover_exception_sends_zero_and_continues` (outputs `[RuntimeError(), Sticks(0.5,0,0)]` → `[Sticks(0,0,0), Sticks(0.5,0,0)]`).
+  - `test_assist_off_between_ticks`: 1 sent, set `assist_value=False`, tick → still 1.
+  - `test_non_mover_stepped_always`.
+  - `test_heartbeat_once_per_second`: ticks at t = 0.0…2.0 step 0.05 → `heartbeats == 3`.
+  - `test_two_movers_rejected(tmp_path)`.
+- [ ] **Step 2:** `pytest -q` → FAIL. **Step 3:** implement. **Step 4:** `pytest -q` → all pass. **Step 5:** commit `feat(hub): core`.
 
-### Task P6: marker_follow module
+### Task P6: Modules: camera_record and marker_follow
 
-**Files:** Create `modules/marker_follow.py`, `docs/modules/marker-follow.md`. Test: `tests/test_marker_follow.py`
+**Files:** `modules/__init__.py`, `modules/camera_record.py`, `modules/marker_follow.py`, `docs/modules/camera.md`, `docs/modules/marker-follow.md`. Tests: `tests/test_camera_record.py`, `tests/test_marker_follow.py`.
 
 **Interfaces:**
-- `detect(frame, marker_id=0, marker_size_m=0.15, hfov_deg=66.0) -> tuple[float, float] | None` returns `(offset_x, dist_m)`. `offset_x` is in −1..1, positive = marker right of center. Uses `cv2.aruco.ArucoDetector` with `DICT_4X4_50`. Distance = `marker_size_m * f / marker_width_px`, `f = (width/2) / tan(hfov/2)`. Add `# shortcut: distance from apparent width, no lens calibration; upgrade to solvePnP + calibration if follow distance is off by >20%`.
-- `follow_command(offset_x, dist_m, target_dist_m=3.0, k_dist=0.5, k_yaw=0.8) -> Velocity` = `Velocity(k_dist*(dist_m-target_dist_m), 0, 0, k_yaw*offset_x)`.
-- `MarkerFollow(camera, **cfg)`: `moves=True`; `camera()` returns a BGR frame; `step` returns `follow_command(...)` or `None` when no marker is seen. `create(cfg)` uses picamera2 at 640×480 (import inside `create` so tests don't need it).
+- `CameraRecord(recorder)`: `moves=False`; starts recording when `link.armed()` turns true, stops when false. `create(cfg)` runs `rpicam-vid -t 0 --codec h264 -o <cfg["dir"]>/<UTC timestamp>.h264`.
+- `detect(frame, marker_id=0, marker_size_m=0.15, hfov_deg=66.0) -> tuple[float, float] | None` returns `(offset_x −1..1, dist_m)` using `cv2.aruco.ArucoDetector` + `DICT_4X4_50`; `dist = marker_size_m * f / width_px`, `f = (W/2)/tan(hfov/2)`. Comment: `# shortcut: distance from apparent width, no lens calibration; switch to solvePnP + calibration if follow distance is off by >20%`.
+- `follow_command(offset_x, dist_m, ddist_dt, target_dist_m=3.0, kp=0.3, kd=0.6, k_yaw=0.8) -> Sticks` = `Sticks(0, kp*(dist_m-target_dist_m) + kd*ddist_dt, k_yaw*offset_x)` (pitch is a tilt command, so `kd` damps the approach).
+- `MarkerFollow(camera, **cfg)`: `moves=True`; tracks the previous distance/time for `ddist_dt`; returns `None` when no marker. `create(cfg)` imports picamera2 inside.
 
-- [ ] **Step 1: Failing tests.** Helper builds a 640×480 white frame and pastes `cv2.aruco.generateImageMarker(dict, 0, 100)` at a given center:
-  - `test_detect_centered`: marker centered → `abs(offset_x) < 0.05`, `dist_m == pytest.approx(0.739, rel=0.05)` (f = 320/tan(33°) ≈ 492.8; 0.15 × 492.8 / 100).
-  - `test_detect_right_is_positive`: marker center at x=500 → `offset_x > 0.4`.
-  - `test_detect_none_on_blank`: white frame → `None`.
-  - `test_follow_at_target_is_still`: `follow_command(0, 3.0) == Velocity(0,0,0,0)`.
-  - `test_follow_far_moves_forward`: `follow_command(0, 6.0).vx == 1.5`.
-  - `test_follow_right_yaws_right`: `follow_command(0.5, 3.0).yaw_rate == pytest.approx(0.4)`.
-- [ ] **Step 2:** run, expect FAIL. **Step 3:** implement. **Step 4:** run, expect PASS.
-- [ ] **Step 5:** module card: print marker ID 0 from DICT_4X4_50 at exactly 150 mm wide. Commit `feat(modules): marker_follow`.
+- [ ] **Step 1: Failing tests:** `test_records_while_armed` (armed `F,T,T,F` → `["start","stop"]`); synthetic 640×480 frames with `generateImageMarker(dict, 0, 100)`: centered → `|offset| < 0.05`, `dist ≈ 0.739 ± 5%`; center x=500 → `offset > 0.4`; blank → `None`. `follow_command(0,3.0,0) == Sticks(0,0,0)`; `follow_command(0,4.0,0).pitch == approx(0.3)`; `follow_command(0,4.0,-1.0).pitch == approx(-0.3)`; `follow_command(0.5,3.0,0).yaw == approx(0.4)`.
+- [ ] **Step 2–4:** fail → implement → pass.
+- [ ] **Step 5:** module cards: camera_record and marker_follow share the Pi camera, so only one at a time in v1; marker = ID 0, DICT_4X4_50, printed exactly 150 mm. Commit `feat(modules): camera_record, marker_follow`.
 
-### Task P7: Pi deployment + SITL end-to-end test
+### Task P7: Pi deployment + fake-FC integration test
 
-**Files:** Create `pi/main.conf` (mavlink-router), `pi/dronehub.service`, `pi/SETUP.md`, `tests/sitl/test_guided_sitl.py`
+**Files:** `pi/dronehub.service`, `pi/SETUP.md`, `tests/test_fake_fc.py`.
 
-- [ ] **Step 1: `pi/main.conf`**: `[UartEndpoint fc]` Device `/dev/ttyAMA0`, Baud `921600`; `[UdpEndpoint hub]` Mode Normal, Address `127.0.0.1`, Port `14551`; `[UdpEndpoint gcs]` Mode Server, Address `0.0.0.0`, Port `14550`.
-- [ ] **Step 2: `pi/dronehub.service`**: systemd unit, `ExecStart=<venv>/bin/python -m hub.runner --config /home/pi/drone/hub.toml --url udpin:127.0.0.1:14551`, `Restart=always`, `RestartSec=2`.
-- [ ] **Step 3: `pi/SETUP.md`**: flash Pi OS Lite 64-bit; `raspi-config` → serial: login shell **no**, hardware **yes**; install mavlink-router; copy repo to `/home/pi/drone`, create venv, `pip install -r requirements.txt picamera2`; enable both services.
-- [ ] **Step 4: SITL test** (`@pytest.mark.sitl`, skipped unless `SITL=1`). Start SITL with `--no-mavproxy`; the test connects `Link("tcp:127.0.0.1:5760")` with **no ground station attached**. Using raw `link.master` the test plays pilot: set GUIDED, arm, takeoff 5 m. Run `tick` at 20 Hz for 5 s with a `FakeModule` mover outputting `Velocity(1,0,0,0)`.
-  - Assert: moved ≥3 m in the vehicle's forward direction (from `LOCAL_POSITION_NED`).
-  - Stop ticking; after 3 s assert groundspeed <0.3 m/s (GUID_TIMEOUT stop).
-  - Set mode LOITER; one `tick` returns `None`.
-- [ ] **Step 5:** `SITL=1 pytest -q -m sitl`. Expected: 1 passed. Commit `feat(pi): deployment and SITL end-to-end test`.
-- [ ] **Step 6 (on hardware, props off):** hub on U1; laptop Mission Planner connects via UDP to the Pi on port 14550 while `dronehub` runs; `journalctl -u dronehub` shows mode changes as you flip the ch5/ch6 switches. Mission Planner's MAVLink inspector shows a heartbeat from component 191.
-- [ ] **Step 7 (module-to-module, Phase 5):** a USB-serial adapter on U2 running `python -c` with pymavlink (`source_component=192`) sends `NAMED_VALUE_FLOAT` name `test`, value `42`. **Expected:** `link.named_values()["test"] == 42` on the U1 hub (proves the flight controller forwards between ports).
+- [ ] **Step 1: `tests/test_fake_fc.py`** (no hardware): a fake FC with pymavlink (`source_system=1, source_component=1`) on `udpout:127.0.0.1:14560` sends `HEARTBEAT` (armed flag, `custom_mode=1`) at 10 Hz; a **decoy** heartbeat from component 192 says disarmed. The hub `Link("udpin:127.0.0.1:14560")` + `FakeModule` mover `Sticks(0.5,0,0)` ticks 20×. Assert: fake FC received `MANUAL_CONTROL` from component 191 with `y == 500`, `target == 1`. Then fake FC sends `custom_mode=0` → assert no further `MANUAL_CONTROL` within 0.5 s.
+- [ ] **Step 2:** run, expect FAIL until `Link` is right; fix; expect PASS.
+- [ ] **Step 3: `pi/dronehub.service`**: `ExecStart=<venv>/bin/python -m hub.runner --config /home/pi/drone/hub.toml --device /dev/ttyAMA0 --baud 921600`, `Restart=always`, `RestartSec=2`. **`pi/SETUP.md`**: Pi OS Lite 64-bit, UART enabled (electrical E5), venv + `pip install -r requirements.txt picamera2`, enable service.
+- [ ] **Step 4: Bench verify (props off):** Pi on U1, marker held 2 m in front, ARM on, ASSIST on → motor speeds change to pitch forward; marker to the right → yaw response; cover marker → no module input (pilot). `journalctl -u dronehub` shows assist on/off as you flip ch6.
+- [ ] **Step 5:** commit `feat(pi): deployment + fake-FC test`.

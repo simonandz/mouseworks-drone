@@ -1,66 +1,65 @@
-# Modular Drone: Preliminary Parts List
+# Modular Drone: Preliminary Parts List (in person, Bergen County)
 
 **Spec:** [../specs/2026-12-22-modular-drone-design.md](../specs/2026-12-22-modular-drone-design.md)
 
-**Rules:** Micro Center (Paramus), Walmart (store + walmart.com), any Bergen County shop, or printed. **Budget: core $100–200**, not counting filament or tools.
+**Rules:** bought in person at Bergen County stores. No online orders. Budget: core $100–200, not counting filament or tools. Most retail is **closed Sundays** (Bergen blue laws).
 
-**What a Dec 2026 search found:**
-- No FPV motors, flight controllers, or ESCs listed at Micro Center.
-- No FPV hobby shop found in Bergen County. The nearest NJ hobby store that came up, Jersey Hobby RC, is in Ringoes (Hunterdon County).
-- **walmart.com marketplace sellers do list FPV ESCs, stacks, and motors**, so it's the realistic source for propulsion.
-- Marketplace prices run higher than FPV shops (one T-Motor 2207 listing was $40.99 for a single motor). Prices below are **typical FPV-shop prices used as a target**. Only buy on walmart.com at or near them.
+## Stores
+| Store | For | Notes |
+|---|---|---|
+| **Micro Center, Paramus** | Flight-controller parts, sensors, wire, connectors, regulators, tools, filament, Pi/Jetson | Confirmed in Bergen County |
+| **Nitro Hobbies, Ramsey** | Motors, ESCs, props, LiPos, charger | Warehouse-style RC shop with a big parts selection (per reviews). **Call first.** |
+| **Ridgefield Hobby, Ridgefield** (508 Broad Ave) | Same | Only a 2017 listing found. **Call to confirm it's open.** |
+| Other Bergen hobby shops on Yelp | Same | Search "hobby shop" near Paramus/Hackensack/Ramsey |
+| Walmart stores, Home Depot/Lowe's | Straps, zip ties, M3 screws (hardware drawers), scale | |
 
-## Core: the $100–200 part
-| # | Item | Spec (must match) | Where | Target $ |
+## Task S0: Call the hobby shops first (decides the whole plan)
+Ask each shop if they have these **in store** right now:
+1. **4 matching brushless outrunner motors**, 2212–2216 size, 900–1100 KV (airplane motors are fine). Ask about "quadcopter/F450 power combos" too; motor + ESC + prop bundles are often cheaper.
+2. **4 brushless ESCs, 30 A**, 2–4S.
+3. **10 × 4.5 props in both normal and pusher/reverse** ("1045 CW/CCW"). Without pushers, a quad can't fly.
+4. **3S LiPo, 2200–3300 mAh**, and which plug (XT60 best).
+5. **Any multirotor flight controller** (Pixhawk/ArduPilot, Betaflight F4 stack)? If yes, switch to approach 2 in the spec.
+6. **FlySky FS-iA6B receiver** (only if yours isn't one).
+
+**Gate:** items 1–4 available somewhere in Bergen → proceed. If not, stop and rethink. Without motors, ESCs, and pusher props there's no drone.
+
+## Core parts
+| # | Item | Spec | Where | In-store est. $ |
 |---|---|---|---|---|
-| 1 | Flight controller + 4-in-1 ESC stack | 30.5 mm, ArduPilot-listed board (e.g. SpeedyBee F405 V4 55A stack), 4S+ | walmart.com | 55–75 |
-| 2 | Motors ×4 | 2207, 1900–2450 KV, 4S-rated, 16×16 M3 mount | walmart.com | 40–65 (set of 4) |
-| 3 | Props | 5" 3-blade, 2 sets (8 props) | walmart.com | 6–10 |
-| 4 | Receiver | **FlySky FS-iA6B** (iBUS). Skip if you already have one | walmart.com / Bergen hobby shop | 0–20 |
-| 5 | GPS + compass | M10 chip, built-in compass (QMC5883/IST8310) | walmart.com | 15–25 |
-| 6 | Battery ×1 | 4S 1500 mAh, ≥75C, XT60 | walmart.com | 20–30 |
-| 7 | Power bits | XT60 pigtail 12 AWG, 470–1000 µF ≥25 V low-ESR cap | Micro Center | 5 |
-| 8 | Accessory regulator | DC-DC buck, 5 V 3 A, input ≥20 V | Micro Center | 5–8 |
-| 9 | Port parts | JST-XH 6-pin kit; 4 × 3 A fuses (PTC or mini blade) | Micro Center | 10–15 |
-| 10 | Hardware | M3 screw/nut kit, M3 nylon standoffs, battery strap, zip ties | Micro Center / Walmart | 10–15 |
-| 11 | Wire | silicone 14 AWG + 22–26 AWG | Micro Center | 5–10 |
-| | **Core total** | | | **≈ $170–245** |
+| 1 | Motors ×4 | outrunner 2212–2216, 900–1100 KV, 3S | hobby shop | 60–120 |
+| 2 | ESCs ×4 | 30 A, 2–4S, servo-PWM input | hobby shop | 60–120 |
+| 3 | Props | 1045 normal + pusher, 2 sets | hobby shop | 10–20 |
+| 4 | Battery | 3S 2200–3300 mAh LiPo | hobby shop | 25–45 |
+| 5 | Flight controller MCU | ESP32-S3 dev board (USB-C, ≥8 MB flash) | Micro Center | 10–20 |
+| 6 | IMU | breakout: MPU-6500/9250 or ICM-42688 (SPI) preferred; MPU-6050 OK | Micro Center | 8–20 |
+| 7 | Receiver | FS-iA6B. **$0 if yours is one** | owned / hobby shop | 0–30 |
+| 8 | 5 V regulator | DC-DC buck, 5 V 3 A, input ≥15 V | Micro Center | 5–10 |
+| 9 | Power wiring | XT60 pair (or matching plug), 14 AWG silicone wire, heat shrink | hobby shop / Micro Center | 10–15 |
+| 10 | Ports + FC board | perfboard, pin headers, JST-XH kit, 4 × 3 A fuses (PTC) | Micro Center | 15–20 |
+| 11 | Hardware | M3 screws + nuts, rubber grommets or foam tape, battery strap, zip ties | Home Depot / Walmart / Micro Center | 10–15 |
+| | **Core total** | | | **≈ $215–425** |
 
-**Getting under $200 (pick what you need):**
-- You already own an FS-iA6B: **−$15–20**.
-- Budget motors (no-name 2207 ~$10–12 each): **−$15–20**.
-- **Defer the GPS** to the second order: **−$15–25**. The drone still flies in Stabilize/AltHold; Loiter, RTL, and GPS autonomy wait until it's added.
-- Realistic floor: **~$150** with an owned receiver and budget motors; **~$185** with everything.
+**Budget reality:** hobby-shop shelf prices are higher than online. The low end (~$215–230) needs a combo pack or cheap motors/ESCs and an owned FS-iA6B. Ways to cut: buy the motor+ESC+prop **combo** if offered; skip the barometer and GPS (v1 doesn't use them); reuse ESC packaging-included connectors.
 
-## Tools & one-time (not in the budget)
-| Item | Where | ~$ |
-|---|---|---|
-| LiPo balance charger (4S) + LiPo safe bag | walmart.com / Micro Center | 30–50 |
-| Soldering iron (temp-controlled), solder, flux | Micro Center | 25–40 |
-| Multimeter | Micro Center / Walmart | 15–25 |
-| Hex drivers 1.5/2/2.5 mm, wire strippers, JST crimper | Micro Center | 20–35 |
-| PETG filament ~1 kg | Micro Center | 20 |
-| Kitchen scale (weighing modules) | Walmart | 10 |
+## Tools & one-time (not in budget)
+LiPo balance charger 3S + LiPo bag (hobby shop) · soldering iron, solder, flux, multimeter, hex drivers, wire strippers, JST crimper (Micro Center) · PETG filament (Micro Center) · kitchen scale (Walmart) · stakes + string for tethered tests.
 
-## Required by law, outside the store list
-| Item | Note | ~$ |
-|---|---|---|
-| Remote ID broadcast module | FAA-listed. Neither store sells one; **or** fly only at a FRIA and skip it | 40–60 |
-
-## Modules (later, separate budget)
+## Modules (later)
 | Module | Parts | Where | ~$ |
 |---|---|---|---|
-| LED bar (tests the S port) | WS2812 strip, 8–10 LEDs | Micro Center | 5–10 |
-| Servo dropper | SG90/MG90S servo | Micro Center | 5 |
-| Camera | Pi Camera Module 3 (needs the Pi hub) | Micro Center | 25–35 |
-| Pi hub (controller) | Raspberry Pi 5 4 GB, 32 GB microSD, 5 V 5 A buck | Micro Center | 70–80 |
-| Jetson (controller or vision helper) | Jetson Orin Nano dev kit + regulator for its input voltage. Weigh it first: must be ≤300 g with mount, so use a 2200 mAh battery | Micro Center | ~250 |
-| Rangefinder | serial LiDAR (e.g. TF-Luna class) on a U port | Micro Center / walmart.com | 20–30 |
-| USB-serial adapter, 3.3 V | for testing U ports | Micro Center | 8 |
+| LED bar (tests S port) | WS2812 strip | Micro Center | 5–10 |
+| Servo dropper | SG90 / MG90S | Micro Center | 5 |
+| Pi hub (controller) | Raspberry Pi 5 4 GB, microSD, 5 V 5 A buck, Pi Camera Module 3 | Micro Center | 100–115 |
+| Jetson | Jetson Orin Nano dev kit + regulator for its input | Micro Center (check stock) | ~250 |
+| Barometer (v2 altitude hold) | BMP390 / BMP280 breakout | Micro Center | 10 |
+| GPS (v2) | GPS breakout with UART | Micro Center | 25–30 |
+| USB-serial adapter 3.3 V | port testing | Micro Center | 8 |
 
 ## Tasks
-- [ ] **S1: Confirm the open questions** in the spec (marketplace OK? receiver owned? Remote ID path?).
-- [ ] **S2: Fill in real listings.** Copy this table to `docs/bom.md`; for each core row paste the exact product, link, and price. Check the flight controller is on ArduPilot's supported-boards list before buying. **Done when:** every row has a link and the total is ≤$200 (or the group accepts the overage).
-- [ ] **S3: Order and check in.** Weigh motors, stack, GPS, battery; record in `docs/bom.md`. **Done when:** core ≤650 g with battery (printed frame target ≤200 g).
+- [ ] **S0: Call-around** (above). Write results (store, item, price, in stock Y/N) into `docs/bom.md`.
+- [ ] **S1: Micro Center trip:** items 5, 6, 8, 10 (+ tools). Check the IMU is on madflight's supported list before buying (MPU-6050/6500/9250, ICM-42688, BMI270 are).
+- [ ] **S2: Hobby shop trip:** items 1–4 (+7, charger). Motors must be 4 of the same model.
+- [ ] **S3: Check in:** weigh everything; record in `docs/bom.md`. **Done when:** core ≤1.0 kg with battery (frame target ≤250 g).
 
-Sources from the search: [walmart.com drone ESC listings](https://www.walmart.com/c/kp/drone-esc), [SpeedyBee F405 V4 55A stack at $69.99, Progressive RC](https://progressiverc.com/products/speedybee-f405-v4-50a-stack), [FS-iA6B at $14.99, GetFPV](https://www.getfpv.com/flysky-fs-ia6b-receiver-6ch-2-4g-afhds-2a-telemetry-receiver.html), [4S 1500 mAh at $22.99, Rotor Riot](https://rotorriot.com/products/rotor-riot-fuel-cell-4s-1500mah-100c-lipo-battery-1), [T-Motor 2207 on walmart.com](https://www.walmart.com/ip/17996801383), [Jersey Hobby RC](https://www.facebook.com/JerseyHobbyRC/).
+Sources: [Yelp Bergen County hobby shops](https://www.yelp.com/search?cflt=hobbyshops&find_loc=Bergen+County%2C+NJ), [Ridgefield Hobby 2017 listing](https://www.pressreader.com/usa/new-york-daily-news/20171116/282093457030929), [madflight](https://github.com/qqqlab/madflight).
