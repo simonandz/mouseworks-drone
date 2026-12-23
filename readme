@@ -2,6 +2,7 @@
 
 One drone core + bolt-on modules. Parts from Walmart, Microcenter, and our 3D printer.
 
+- Electrical flow diagram: docs/electrical-diagram.png (image), docs/electrical-diagram.svg (scalable), docs/electrical-diagram.html (page with pinout + rules)
 - Design & module standard: docs/superpowers/specs/2026-12-22-modular-drone-design.md
 - Plans (start with overall):
   - docs/superpowers/plans/2026-12-22-modular-drone-overall.md
