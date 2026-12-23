@@ -8,12 +8,12 @@ import json
 import sys
 import numpy as np
 
-root = Path(__file__).resolve().parents[1]
-lib = root / '.cadlib'
+root = Path(__file__).resolve().parent  # archive/rev-b: outputs land next to this script
+lib = root.parents[1] / '.cadlib'
 sys.path.insert(0, str(lib))
 from manifold3d import CrossSection as C, Manifold as M, Mesh
 
-out = root / 'stl/core'
+out = root
 signs = (-1, 1)
 centers = [(i*112.5/sqrt(2), j*112.5/sqrt(2)) for i in signs for j in signs]
 

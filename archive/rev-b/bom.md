@@ -1,4 +1,6 @@
-# Mouseworks Drone core bill of materials
+# Mouseworks Drone core bill of materials (archived, Rev B)
+
+> **Not the current design.** See [README.md](README.md). The current parts list is in the build plan.
 
 This is the reference parts set for the 225 mm diagonal, 5-inch, 4S quad. Dimensions are in mm. Product dimensions exclude cable bends and plugs unless specified. Allowances below are CAD targets. The parts list uses specialist shops as reference sources. Availability within the original Bergen County, Walmart and Micro Center sourcing rules is unconfirmed.
 
@@ -14,7 +16,7 @@ This is the reference parts set for the 225 mm diagonal, 5-inch, 4S quad. Dimens
 
 | Qty | Part | Dimensions and interfaces |
 | ---: | --- | --- |
-| 1 | [One-piece PETG frame](../stl/core/one-piece-frame.stl) | 106 × 106 mm center deck, 6 mm thick. 225 mm motor diagonal, 30.5 × 30.5 mm stack pattern and four 16 × 16 mm motor patterns. Nominal 3.4 mm printed holes. |
+| 1 | One-piece PETG frame (deleted; in git history) | 106 × 106 mm center deck, 6 mm thick. 225 mm motor diagonal, 30.5 × 30.5 mm stack pattern and four 16 × 16 mm motor patterns. Nominal 3.4 mm printed holes. |
 | 1 kit | [SpeedyBee F405 V4 BLS 55A stack](https://www.speedybee.com/speedybee-f405-v4-bls-55a-30x30-fc-esc-stack/) | FC 41.6 × 39.4 × 7.8; 4-in-1 ESC 45.6 × 44 × 8; assembled stack 45.6 × 44 × 18.3 before deck clearance and cable space. Both have 30.5 × 30.5 mm mounting centers and 4 mm PCB holes for the stack hardware. ESC rated 3–6S and 55 A per channel. The FC has an ICM42688 gyro and accelerometer and an onboard barometer. [ArduPilot board documentation](https://ardupilot.org/copter/docs/common-speedybeef4-v3.html). |
 | 4 + 1 spare | [EMAX ECO II 2207 1900 KV](https://shop.emaxmodel.com/products/emax-eco-ii-series-2207-3-6s-1700kv-1900kv-2400kv-brushless-motor-for-rc-drone-fpv-racing) | Ø27.5 × 33.2 overall, 16 × 16 mm M3 mount, 5 mm prop shaft, about 120 mm motor leads. The 1900 KV winding supports 4S. Get one variant for all positions. |
 | 2 packs | [HQProp 5×4.3×3 V1S](https://www.hqprop.com/hq-durable-prop-5x43x3v1s-2cw2ccw-poly-carbonate-p0048.html) | Ø127, 5 mm shaft bore, Ø13.2 × 7 mm hub. Each pack has two clockwise and two counterclockwise props. One pack is the spare. |

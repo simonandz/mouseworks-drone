@@ -8,7 +8,7 @@
 
 **Tech Stack:** PlatformIO, Arduino-ESP32, madflight, MAVLink C headers (`mavlink/c_library_v2`, common dialect), Unity (PlatformIO `native` env); Python 3.11, pymavlink, opencv-python ≥4.7, numpy, pytest, picamera2.
 
-**Spec:** [../specs/2026-12-22-modular-drone-design.md](../specs/2026-12-22-modular-drone-design.md)
+**Spec:** [../specs/2026-12-22-modular-drone-design.md](../specs/2026-12-22-modular-drone-design.md) · **Build plan** (phases, E/M/S/T tasks referenced here): [2026-12-22-modular-drone-build.md](2026-12-22-modular-drone-build.md)
 
 ## Global Constraints
 - Pilot full-stick limits *(call; must match madflight config)*: `MAX_ANGLE_DEG = 35`, `MAX_YAW_DPS = 160`.
@@ -37,7 +37,7 @@
 - [ ] **Step 1:** Start from madflight's quadcopter example for ESP32-S3. Set: IMU type + bus + pins (from `docs/wiring-table.md`), receiver = PPM on the chosen pin, 4 motor outputs, motor PWM 400 Hz (use 50 Hz only if the ESCs don't arm at 400), quad X layout, IMU orientation matching the FC tray arrow, max angle 35°, max yaw rate 160°/s.
 - [ ] **Step 2: Verify (props off, USB):** serial console shows attitude ~0/0 at rest; tilting the frame right gives positive roll and nose-down gives positive pitch (forward); RC channels 1–6 read 1000–2000.
 - [ ] **Step 3: Verify motors (props off, battery):** madflight's motor test spins M1–M4 in the documented order. Hand over to electrical E4 for direction fixes.
-- [ ] **Step 4:** `git init` if needed; commit `fc/`.
+- [ ] **Step 4:** commit `fc/`.
 
 ### Task P2: Safety guard (pure logic, test-first)
 

@@ -1,6 +1,6 @@
 # Modular Drone: Design & Module Standard
 
-**Date:** 2026-12-22 (rev 3: in-person Bergen County stores only) · **Status:** draft. Anything not stated by the group is marked *(call)*.
+**Date:** 2026-12-22 (rev 4: in person; Bergen County stores + Micro Center Paterson) · **Status:** draft. Anything not stated by the group is marked *(call)*.
 
 ## Intent
 One drone "core" the group builds once, then extends with bolt-on modules without touching the core's wiring.
@@ -8,20 +8,20 @@ One drone "core" the group builds once, then extends with bolt-on modules withou
 **Why (from the group):** to add **compute modules** (e.g. a Jetson) that can fly the drone, plus cameras and other sensors, over one standard connector.
 
 ## Goals / non-goals / anti-goals
-- **Goals:** core flies reliably with zero modules; a module installs with ≤4 screws + 1 plug; any compute module that speaks the protocol below can steer the drone; every part bought in person in Bergen County.
+- **Goals:** core flies reliably with zero modules; a module installs with ≤4 screws + 1 plug; any compute module that speaks the protocol below can steer the drone; every part bought in person (Bergen County + Micro Center Paterson).
 - **Non-goals (v1):** GPS position hold, return-to-home, altitude hold (v2), racing performance, custom PCBs.
 - **Anti-goals:** a module that can take down the drone; two modules fighting over control; the pilot ever losing the ability to take over.
 
 ## Constraints
-- **Parts: bought in person at Bergen County stores only. No online orders.** Stores: Micro Center (Paramus), Walmart stores, RC hobby shops, hardware stores. Bergen County blue laws close most retail on Sundays.
-- Budget: core $100–200 excluding filament and tools. **At-risk:** in-store hobby prices put the realistic core at ~$230+ (see parts list).
+- **Parts: bought in person only. No online orders.** Bergen County stores (RC hobby shops, Walmart, hardware stores) plus one exception just outside the county: Micro Center North Jersey (263 McLean Blvd, Paterson). Bergen County blue laws close most retail on Sundays.
+- Budget: core $100–200 excluding filament and tools. **At-risk:** in-store hobby prices put the realistic core at ~$215+ (see the build plan parts list).
 - Radio: the group's FlySky FS-i6 (stock 6-channel firmware is enough).
 - Printer bed ≥ 220 × 220 mm *(assumed)*.
 - US rules: FAA registration (>250 g), TRUST certificate per pilot, Remote ID (see safety plan).
 
 ## What's actually buyable (research, Dec 2026)
-- **Micro Center Paramus:** microcontrollers (ESP32, Raspberry Pi Pico, Raspberry Pi), sensor breakouts (IMUs, barometers), wire, connectors, regulators, tools, filament. No drone flight controllers, ESCs, or drone motors found.
-- **RC hobby shops** (Bergen candidates to call: Nitro Hobbies in Ramsey, Ridgefield Hobby in Ridgefield): typically airplane brushless motors, ESCs, props, LiPos, chargers. **Stock unverified; call first.**
+- **Micro Center North Jersey (Paterson):** microcontrollers (ESP32, Raspberry Pi Pico, Raspberry Pi), sensor breakouts (IMUs, barometers), wire, connectors, regulators, tools, filament. No drone flight controllers, ESCs, or drone motors found.
+- **RC hobby shops** (Bergen candidates to call: Nitro Hobbies in Ramsey, Cruizin' With R/C's in Waldwick, Ridgefield Hobby in Ridgefield): typically airplane brushless motors, ESCs, props, LiPos, chargers. **Stock unverified; call first.**
 - **Walmart stores:** finished toy/camera drones only (closed, not reusable), plus straps, zip ties, scales.
 
 ## Approaches considered
@@ -96,7 +96,7 @@ Name · mass · port(s) · current at 5 V / VBAT · role (controller / sensor / 
 CAD tool, exact part models (must meet specs), pin assignments (recorded in `docs/wiring-table.md`), landing-gear shape.
 
 ## Open questions for the group
-1. **Call the hobby shops (parts list, task S0).** Results decide whether this plan or approach 2 is used.
+1. **Call the hobby shops (build plan, task S0).** Results decide whether this plan or approach 2 is used.
 2. Which receiver came with your FS-i6: FS-iA6B (has PPM; good) or FS-iA6 (PWM only; need an FS-iA6B)?
 3. Printer bed size?
 4. Remote ID: no Bergen store is likely to sell a broadcast module, so plan to fly at an FAA-recognized field (FRIA, e.g. an AMA club field) unless one turns up.
